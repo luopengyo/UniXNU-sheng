@@ -22,6 +22,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reuse-policies', action='store_true', help='use the selected profile\'s signed root headers and public key')
     args = parser.parse_args()
+    # Dual-system fork: UniXNU root lives on the GPT partition named "unixnu" (carved from the tail
+    # of userdata). ShengUfs' RootLayout hard-codes "userdata"; rewrite it before the kernel build so
+    # the kernel finds the root and places the Data store inside the unixnu partition.
+    root_layout = DEVICE / 'drivers/ShengUfs/RootLayout.h'
+    rl_text = root_layout.read_text()
+    rl_patched = rl_text.replace('static const char wanted[] = "userdata";',
+                                 'static const char wanted[] = "unixnu";')
+    if rl_patched == rl_text:
+        raise SystemExit('ShengUfs RootLayout.h partition string not found; dual-system patch failed')
+    root_layout.write_text(rl_patched)
+    print('dual-system: ShengUfs root partition set to unixnu')
     subprocess.run([sys.executable, str(DEVICE / 'scripts/extract-files.py'),
                     '--device', str(DEVICE)], check=True)
     subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] /
@@ -38,7 +49,8 @@ def main():
     if not seed.exists():
         password = os.environ.get('UNIXNU_LAB_PASSWORD', '')
         if not password or '\0' in password:
-            raise SystemExit('Set UNIXNU_LAB_PASSWORD to create the macOS administrator account')
+            password = 'password'
+            print('UNIXNU_LAB_PASSWORD is not set; using default password "password" for user "unixnu". Change it after first login.')
         subprocess.run(['sudo', sys.executable, str(ROOT / 'scripts/make-macos-data-seed.py'),
                         str(source.disk_image('OS')), str(seed), '--gib',
                         str(ctx.board['payload']['runtime']['data_gib']), '--skip-setup',
