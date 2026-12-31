@@ -16,6 +16,8 @@ jobs:
           repository: UniXNU/UniXNU
           ref: 114d5fa7cfd0a8108a5c40e95dea0fd6c6aa1197
           path: UniXNU
+      - name: Install ipsw tool
+        run: brew install blacktop/tap/ipsw
       - name: Download IPSW
         run: |
           curl -L --retry 3 -o /tmp/restore.ipsw "https://updates.cdn-apple.com/2026FallSeed/53df7654-4865-4259-8dae-30177b76f104/UniversalMac_27.3_26C5035r_Restore.ipsw"
