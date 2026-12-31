@@ -1,0 +1,41 @@
+name: rootimg
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rootimg:
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: UniXNU-sheng
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: 114d5fa7cfd0a8108a5c40e95dea0fd6c6aa1197
+          path: UniXNU
+      - name: Download IPSW
+        run: |
+          curl -L --retry 3 -o /tmp/restore.ipsw "https://updates.cdn-apple.com/2026FallSeed/53df7654-4865-4259-8dae-30177b76f104/UniversalMac_27.3_26C5035r_Restore.ipsw"
+          ls -lh /tmp/restore.ipsw
+      - name: Build userdata root image
+        working-directory: UniXNU
+        run: |
+          ./unixnu build userdata -D ../UniXNU-sheng --os macos-27 --ipsw /tmp/restore.ipsw
+          find . -name "userdata-root.img" -exec ls -lh {} \;
+      - name: Compress and split
+        run: |
+          IMG=$(find UniXNU -name "userdata-root.img" | head -1)
+          echo "IMG=$IMG"
+          shasum -a 256 "$IMG" | tee rootimg.sha256
+          brew list zstd >/dev/null 2>&1 || brew install zstd
+          zstd -T0 -3 -c "$IMG" | split -b 1900m - rootimg.zst.part-
+          ls -lh rootimg.zst.part-* rootimg.sha256
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create rootimg-27.3 --repo "$GITHUB_REPOSITORY" --title "userdata-root 27.3" --notes "split zstd parts" rootimg.zst.part-* rootimg.sha256 || \
+          gh release upload rootimg-27.3 --repo "$GITHUB_REPOSITORY" --clobber rootimg.zst.part-* rootimg.sha256
